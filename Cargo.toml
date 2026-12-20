@@ -1,13 +1,21 @@
 [package]
-name = "browserproxy"
+name = "zed"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 rcgen = { version = "0.14.10", features = ["x509-parser"] }
 rustls = "0.23"
 serde_json = "1.0.154"
+sha2 = "0.10"
 tokio = { version = "1.54.1", features = ["full"] }
 tokio-rustls = "0.26.6"
 ureq = { version = "2", features = ["json"] }
 webpki-roots = "1.0.12"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Networking_WinInet"] }
+
+[profile.release]
+strip = "symbols"
