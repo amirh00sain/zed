@@ -1,59 +1,73 @@
-# zed
+<div align="center">
 
-Local HTTP/HTTPS proxy with DoH resolution and an SNI-shielding fallback, for desktop (Windows, Linux) and Android (system-wide VPN).
+<img src="assets/banner.svg" alt="zed" width="100%">
 
-## Layout
+<br>
 
-| Path | What |
-| --- | --- |
-| `src/lib.rs`, `engine.rs`, `ca.rs`, `trust.rs`, `sysproxy.rs`, `config.rs` | `zed_core`: the proxy engine, shared by desktop and Android |
-| `src/main.rs`, `gui.rs`, `cli.rs`, `session.rs`, `update.rs` | desktop window and command line (Dioxus) |
-| `android/rust` | native Android library: TUN device + tun2proxy (fake-IP DNS, TCP -> HTTP CONNECT) + the zed engine |
-| `android/app` | Kotlin app: `VpnService`, certificate install, UI |
+[![Release](https://img.shields.io/badge/release-v0.1.0-58a6ff?style=for-the-badge)](https://github.com/amirh00sain/zed/releases)
+[![Rust](https://img.shields.io/badge/rust-2024-f74c00?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android-3fb950?style=for-the-badge)](#-quick-start)
 
-## Android: how the VPN works
+**Local HTTP/HTTPS proxy with DoH resolution and an SNI-shielding fallback.**
 
-```
-apps -> VpnService TUN -> tun2proxy (user-space TCP/IP, fake-IP DNS)
-     -> HTTP CONNECT host:port -> zed engine on 127.0.0.1:<random>
-     -> network (zed itself is excluded from the VPN, so there is no loop)
-```
+</div>
 
-* Port 443 TLS is decrypted locally with zed's CA, so the real SNI can be hidden when it is blocked.
-* Every other TCP port is tunnelled untouched. UDP is not carried (DNS is answered by tun2proxy; QUIC falls back to TCP).
-* IPv6 is not routed; DNS only returns IPv4 addresses.
-* **Certificates:** Android only lets browsers like Chrome trust a user-installed CA. Apps that refuse it are detected (TLS alert) and tunnelled untouched on their next connection, so they work as long as their traffic is not itself blocked, but they get no SNI fallback.
+---
 
-## Running the Linux binary
+## ✨ Features
 
-The window needs these system libraries (the binary links them dynamically):
+- 🔐 **Local TLS interception** on port 443, so a blocked SNI can be replaced
+- 🌐 **DNS over HTTPS** resolution
+- 📱 **Android system-wide VPN** with fake-IP DNS
+- 🖥️ **Desktop window** and a headless CLI mode
 
-```
-# Debian / Ubuntu / Mint
-sudo apt install libxdo3 libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1
-# Fedora
-sudo dnf install xdotool-libs webkit2gtk4.1 gtk3 libayatana-appindicator-gtk3
-# Arch
-sudo pacman -S xdotool webkit2gtk-4.1 gtk3 libayatana-appindicator
-```
+<div align="center">
+<img src="assets/demo.gif" alt="zed traffic path" width="90%">
+</div>
 
-## Build
+## 🧭 How it works
 
-Desktop (Linux needs `libwebkit2gtk-4.1-dev libgtk-3-dev libxdo-dev libayatana-appindicator3-dev`):
+<div align="center">
+<img src="assets/flow.svg" alt="traffic flow" width="90%">
+</div>
 
-```
+## 🚀 Quick start
+
+```bash
 cargo build --release --locked
-cargo test --locked --no-default-features -p zed -p zed-android   # engine + Android data path, no phone needed
+./target/release/zed            # open the window
+./target/release/zed -p 9090    # or run headless
 ```
 
-Android APK (needs JDK 17, Android SDK + NDK r26+, rustup targets and cargo-ndk):
+> On first run zed installs its local CA so it can read port 443 traffic.
+> Keep `ca.key.pem` private, and run `zed --uninstall-ca` when you stop using it.
 
+### Linux system libraries
+
+```bash
+sudo apt install libxdo3 libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1
 ```
-rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+## 📱 Android
+
+```bash
 cargo install cargo-ndk --locked
-export ANDROID_NDK_HOME=/path/to/ndk
 cd android && ./gradlew assembleRelease
-# -> android/app/build/outputs/apk/release/app-release.apk
+# → android/app/build/outputs/apk/release/app-release.apk
 ```
 
-Without `ZED_KEYSTORE` the release APK is signed with the debug key (installable, not for stores). The GitHub workflow `build` also produces `zed-android.apk`.
+Requires JDK 17, Android SDK, NDK r26+.
+
+## 🧪 Tests
+
+```bash
+cargo test --locked --no-default-features -p zed -p zed-android
+```
+
+---
+
+<div align="center">
+
+Made by [**amirh00sain**](https://github.com/amirh00sain)
+
+</div>
