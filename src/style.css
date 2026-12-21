@@ -1,0 +1,97 @@
+:root {
+  --font: "Inter", "Segoe UI", system-ui, "Vazirmatn", "Noto Sans Arabic", "Tahoma", "Microsoft YaHei", "Noto Sans CJK SC", "Droid Sans Fallback", sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace;
+}
+.dark {
+  --bg: #050506; --side: #0c0c0f; --panel: #16161a; --line: #2e1b21;
+  --text: #fafafa; --muted: #b4adb2; --accent: #e5243f; --accent-ink: #ffffff;
+  --ok: #7fd49a; --bad: #ff8a80; --active: #2b0d15; --field: #111114;
+}
+.light {
+  --bg: #ffffff; --side: #f3f8ff; --panel: #ffffff; --line: #d6e6ff;
+  --text: #102a52; --muted: #4d6485; --accent: #1565d8; --accent-ink: #ffffff;
+  --ok: #1f7a4d; --bad: #c0392b; --active: #e0edff; --field: #f5f9ff;
+}
+* { box-sizing: border-box; }
+html, body, #main { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; }
+body { overflow: hidden; user-select: none; }
+.app { display: flex; flex-direction: column; height: 100vh; background: var(--bg); color: var(--text); }
+.topbar { display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 18px; border-bottom: 1px solid var(--line); background: var(--side); }
+.brand { font-weight: 700; letter-spacing: .2px; }
+.brand .sub { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.topright { display: flex; align-items: center; gap: 16px; }
+.status { font-family: var(--mono); font-size: 12px; letter-spacing: 1px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+.dot.on { background: var(--ok); }
+.dot.bad { background: var(--bad); }
+.dot.busy { background: var(--accent); }
+.body { display: flex; flex: 1; min-height: 0; }
+.sidebar { width: 200px; border-right: 1px solid var(--line); background: var(--side); display: flex; flex-direction: column; padding: 10px 0; }
+.nav { display: flex; align-items: center; gap: 14px; padding: 9px 18px; background: none; border: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.nav:hover { background: var(--active); }
+.nav.active { background: var(--active); font-weight: 600; }
+.navfoot { margin-top: auto; padding: 12px 18px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.content { --pad: 32px; background: var(--bg); flex: 1; overflow-y: auto; padding: 22px var(--pad) 20px; min-width: 0; }
+h1 { font-size: 22px; margin: 0 0 6px; font-weight: 650; }
+h2 { font-size: 15px; margin: 0 0 8px; font-weight: 600; color: var(--accent); }
+.lead { color: var(--muted); margin: 0 0 16px; }
+.row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+button { font: inherit; cursor: pointer; border-radius: 6px; padding: 8px 16px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; border-color: var(--line); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; padding: 9px 22px; }
+button.danger { color: var(--bad); }
+button.tab.on { background: var(--active); border-color: var(--accent); }
+/* Dividers: one top line per block, running to both edges of the content pane. */
+.stats, .section, .opt { margin: 0 calc(-1 * var(--pad)); padding-left: var(--pad); padding-right: var(--pad); border-top: 1px solid var(--line); }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 16px; padding-top: 12px; padding-bottom: 12px; }
+.stat { min-width: 0; }
+.stat .k { font-size: 11px; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; }
+.stat .v { font-family: var(--mono); font-size: 15px; margin-top: 6px; overflow-wrap: anywhere; }
+.section { padding-top: 12px; padding-bottom: 12px; }
+.opt { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 24px; align-items: center; padding-top: 12px; padding-bottom: 12px; }
+.opt .t { font-weight: 600; }
+.opt .cli { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 3px; }
+.opt .d { color: var(--muted); margin-top: 4px; line-height: 1.5; }
+input[type=text], input[type=number], select { width: 100%; font: inherit; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--field); color: var(--text); user-select: text; }
+input[type=text]:focus, input[type=number]:focus, select:focus { outline: none; border-color: var(--accent); }
+.err { color: var(--bad); margin-top: 8px; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--mono); }
+.logbox { font-family: var(--mono); font-size: 12px; line-height: 1.6; background: var(--field); border-radius: 8px; padding: 10px 14px; height: calc(100vh - 210px); overflow-y: auto; user-select: text; white-space: pre-wrap; }
+.help { line-height: 1.7; max-width: 760px; user-select: text; }
+.help h2 { margin-top: 22px; }
+.help li, .help p { margin: 4px 0; }
+.help code, .help .cmd { display: block; font-family: var(--mono); background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; margin: 4px 0; white-space: pre-wrap; }
+.links a { color: var(--accent); text-decoration: none; }
+.links a:hover { text-decoration: underline; }
+progress { width: 100%; height: 8px; accent-color: var(--accent); margin: 10px 0; }
+.asset { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.asset .sha { font-family: var(--mono); font-size: 11px; color: var(--muted); word-break: break-all; }
+button.small { padding: 3px 10px; font-size: 12px; margin-left: 8px; vertical-align: middle; }
+.langs { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-width: 760px; }
+.langs button { width: 100%; text-align: center; white-space: nowrap; }
+
+/* Native controls follow the theme; without this they stay light under light text. */
+.dark { color-scheme: dark; }
+.light { color-scheme: light; }
+select { -webkit-appearance: none; appearance: none; padding-right: 30px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: right 15px center, right 10px center; background-size: 5px 5px; background-repeat: no-repeat; }
+select option { background: var(--field); color: var(--text); }
+input[type=text], input[type=number] { -webkit-appearance: none; appearance: none; }
+button { -webkit-appearance: none; appearance: none; }
+button:disabled { opacity: 1; color: var(--muted); background: transparent; }
+button.primary:disabled { opacity: .6; color: var(--accent-ink); background: var(--accent); }
+
+/* Own checkbox: the GTK one draws its tick outside the box. */
+input[type=checkbox] { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 18px; height: 18px; margin: 0; cursor: pointer;
+  border: 1px solid var(--muted); border-radius: 5px; background: var(--field); }
+input[type=checkbox]:checked { background: var(--accent); border-color: var(--accent); }
+input[type=checkbox]:checked::after { content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px;
+  border: solid var(--accent-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Every language button the same size, whatever the script's line height. */
+.row.langs { display: grid; grid-template-columns: repeat(4, 110px); gap: 8px; align-items: stretch; }
+.row.langs button { width: 110px; height: 40px; padding: 0; line-height: 1; text-align: center; white-space: nowrap; }

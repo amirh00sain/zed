@@ -1,0 +1,44 @@
+[workspace]
+members = [".", "android/rust"]
+resolver = "3"
+
+[package]
+name = "zed"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "zed_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "zed"
+path = "src/main.rs"
+required-features = ["desktop"]
+
+[features]
+default = ["desktop"]
+# The window and the command line. The Android library builds with --no-default-features.
+desktop = ["dep:dioxus"]
+
+[dependencies]
+dioxus = { version = "0.6", features = ["desktop"], optional = true }
+serde_json = "1.0.154"
+rcgen = { version = "0.14.10", features = ["x509-parser"] }
+# ring only: aws-lc-sys is slow to build and fragile on Android.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+sha2 = "0.10"
+tokio = { version = "1.54.1", features = ["full"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }
+ureq = { version = "2", features = ["json"] }
+webpki-roots = "1.0.12"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Networking_WinInet"] }
+
+[profile.release]
+strip = "symbols"
+
+# libxdo is opened with dlopen instead of linked: see vendor/libxdo-sys/src/lib.rs
+[patch.crates-io]
+libxdo-sys = { path = "vendor/libxdo-sys" }
