@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>zed — دانلود نسخه ۲.۰.۰</title>
+<meta name="claude:search" content="صفحه دانلود zed نسخه ۲.۰.۰، پروکسی محلی HTTP/HTTPS با DNS over HTTPS و جایگزینی SNI برای ویندوز، لینوکس و اندروید. تشخیص خودکار سیستم و دانلود مستقیم فایل مناسب. Zed local DPI-bypass proxy download page.">
+<link rel="icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f6f4ea;
+  --surface: #fffdf6;
+  --ink: #0e1a14;
+  --muted: #5d6b63;
+  --line: #e3e0d0;
+  --dark: #0d2a1f;
+  --dark-ink: #eef5f0;
+  --accent: #3f7d5c;
+  --warn: #9a5b00;
+  --warn-bg: #fff4dc;
+  --btn: #0e1a14;
+  --btn-ink: #f6f4ea;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c1511; --surface: #121d18; --ink: #eef5f0; --muted: #97a79f;
+    --line: #22332b; --dark: #06100c; --dark-ink: #eef5f0; --accent: #7fc7a1;
+    --warn: #f0c070; --warn-bg: #2a2010;
+    --btn: #eef5f0; --btn-ink: #0c1511; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c1511; --surface: #121d18; --ink: #eef5f0; --muted: #97a79f;
+  --line: #22332b; --dark: #06100c; --dark-ink: #eef5f0; --accent: #7fc7a1;
+  --warn: #f0c070; --warn-bg: #2a2010;
+  --btn: #eef5f0; --btn-ink: #0c1511; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+html { scroll-padding-top: 80px; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: "Vazirmatn", system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.8; min-height: 100vh;
+}
+a { color: inherit; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 22px; }
+
+nav {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 18px; }
+.brand img { width: 30px; height: 30px; border-radius: 8px; }
+.nav-links { display: flex; gap: 18px; font-size: 14px; color: var(--muted); }
+.nav-links a { text-decoration: none; }
+.nav-links a:hover { color: var(--ink); }
+
+.hero { padding: 72px 0 56px; text-align: center; }
+.eyebrow {
+  display: inline-block; font-size: 13px; color: var(--accent);
+  border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; background: var(--surface);
+}
+h1 {
+  font-family: "Instrument Serif", "Vazirmatn", serif; font-weight: 400;
+  font-size: clamp(44px, 8vw, 84px); line-height: 1.05; margin: 22px 0 12px; letter-spacing: -.01em;
+}
+h1 em { font-style: italic; color: var(--accent); }
+.lead { color: var(--muted); font-size: 17px; max-width: 580px; margin: 0 auto; }
+
+.dl-box {
+  margin: 36px auto 0; max-width: 520px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 22px; padding: 26px 22px;
+  box-shadow: 0 20px 50px -30px rgba(14,26,20,.35);
+}
+.detected { font-size: 14px; color: var(--muted); margin: 0 0 14px; min-height: 22px; }
+.detected strong { color: var(--ink); }
+.btn-main {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; padding: 16px 20px; border-radius: 999px;
+  background: var(--btn); color: var(--btn-ink); font-weight: 800; font-size: 17px;
+  text-decoration: none; transition: transform .15s ease, opacity .15s ease;
+}
+.btn-main:hover { transform: translateY(-1px); opacity: .92; }
+.btn-main[aria-disabled="true"] { opacity: .5; pointer-events: none; }
+.file-name { display: block; margin-top: 12px; font-size: 13px; color: var(--muted); direction: ltr; font-family: ui-monospace, Menlo, monospace; word-break: break-all; }
+.alt-toggle {
+  margin-top: 14px; background: none; border: 0; color: var(--accent); font: inherit; font-size: 14px; cursor: pointer; text-decoration: underline; text-underline-offset: 4px;
+}
+.note { font-size: 13px; color: var(--muted); margin: 12px 0 0; }
+
+.warn {
+  max-width: 720px; margin: 28px auto 0; background: var(--warn-bg); color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); border-radius: 16px; padding: 16px 20px; font-size: 14px;
+}
+.warn strong { color: var(--warn); }
+
+section { padding: 56px 0; }
+.sec-head { text-align: center; margin-bottom: 30px; }
+.sec-head h2 { font-size: 28px; margin: 0 0 6px; font-weight: 800; }
+.sec-head p { color: var(--muted); margin: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
+.card.is-recommended { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.card h3 { margin: 0 0 4px; font-size: 18px; }
+.card .arch { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
+.card ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.card a.file {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  text-decoration: none; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line);
+  font-size: 14px; font-family: ui-monospace, Menlo, monospace; direction: ltr; word-break: break-all;
+}
+.card a.file:hover { border-color: var(--accent); }
+.badge { font-family: "Vazirmatn", sans-serif; font-size: 12px; color: var(--accent); white-space: nowrap; direction: rtl; }
+
+.dark { background: var(--dark); color: var(--dark-ink); }
+.dark .muted { color: color-mix(in srgb, var(--dark-ink) 65%, transparent); }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 28px; }
+.feature h3 { margin: 0 0 6px; font-size: 18px; }
+.feature p { margin: 0; font-size: 15px; color: color-mix(in srgb, var(--dark-ink) 72%, transparent); }
+.feature .n { font-family: "Instrument Serif", serif; font-style: italic; font-size: 34px; color: #7fc7a1; line-height: 1; margin-bottom: 8px; }
+
+footer { border-top: 1px solid var(--line); padding: 30px 0 calc(30px + env(safe-area-inset-bottom, 0px)); color: var(--muted); font-size: 14px; }
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+footer a { text-decoration: none; }
+footer a:hover { color: var(--ink); }
+
+@media (max-width: 560px) {
+  .nav-links a.hide-sm { display: none; }
+  .hero { padding: 48px 0 40px; }
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="logo.png" alt="">zed</a>
+    <div class="nav-links">
+      <a class="hide-sm" href="#downloads">دانلود</a>
+      <a class="hide-sm" href="#features">امکانات</a>
+      <a href="https://github.com/amirh00sain/zed" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <span class="eyebrow">نسخه ۲.۰.۰ · متن‌باز</span>
+    <h1>ترافیک‌تان،<br><em>مسیر خودش.</em></h1>
+    <p class="lead">
+      پروکسی محلی HTTP/HTTPS با تفکیک نام از طریق DNS over HTTPS و جایگزینی SNI برای مسدودشده‌ها. برای ویندوز، لینوکس و اندروید.
+    </p>
+
+    <div class="dl-box">
+      <p class="detected" id="detected">در حال تشخیص دستگاه…</p>
+      <a class="btn-main" id="mainBtn" href="#downloads" aria-disabled="true">
+        <span id="mainLabel">دانلود</span>
+      </a>
+      <span class="file-name" id="mainFile"></span>
+      <button class="alt-toggle" id="altToggle" type="button" aria-expanded="false" aria-controls="downloads">فایل دیگری لازم دارید؟</button>
+      <p class="note">دانلود مستقیم از GitHub Releases انجام می‌شود.</p>
+    </div>
+
+    <div class="warn">
+      <strong>قبل از اجرا:</strong>
+      zed در اولین اجرا یک گواهی CA محلی نصب می‌کند تا ترافیک پورت ۴۴۳ را بخواند. کلید <code dir="ltr">ca.key.pem</code> را خصوصی نگه دارید و وقتی دیگر لازم ندارید، دستور <code dir="ltr">zed --uninstall-ca</code> را اجرا کنید.
+    </div>
+  </div>
+</header>
+
+<section id="downloads">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>همه فایل‌ها</h2>
+      <p>فایل مناسب دستگاه شما با برچسب «پیشنهادی» مشخص شده است.</p>
+    </div>
+    <div class="grid" id="grid"></div>
+    <p class="note" style="text-align:center;margin-top:20px">
+      نسخه ویندوز ۳۲ بیتی و لینوکس arm در این ریلیز موجود نیست. نسخه macOS هم منتشر نشده است.
+    </p>
+  </div>
+</section>
+
+<section class="dark" id="features">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 style="color:var(--dark-ink)">چه کاری انجام می‌دهد؟</h2>
+      <p class="muted">یک برنامه، دو حالت: پنجره‌ی دسکتاپ یا اجرای بی‌صدای CLI.</p>
+    </div>
+    <div class="features">
+      <div class="feature">
+        <div class="n">01</div>
+        <h3>شناسایی ایمن نام‌ها</h3>
+        <p>تفکیک نام از طریق DNS over HTTPS انجام می‌شود تا پرس‌وجوی DNS ساده‌ای در شبکه دیده نشود.</p>
+      </div>
+      <div class="feature">
+        <div class="n">02</div>
+        <h3>جایگزینی SNI</h3>
+        <p>اگر SNI یک سایت مسدود باشد، zed آن را در لایه TLS جایگزین می‌کند و اتصال از روی پورت ۴۴۳ برقرار می‌ماند.</p>
+      </div>
+      <div class="feature">
+        <div class="n">03</div>
+        <h3>VPN سراسری در اندروید</h3>
+        <p>اپ اندروید با DNS فیک (fake-IP) کار می‌کند و تمام ترافیک گوشی را از مسیر zed عبور می‌دهد.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>zed · ساخته‌شده توسط amirh00sain</span>
+    <span>
+      <a href="https://github.com/amirh00sain/zed/releases/tag/v2.0.0" target="_blank" rel="noopener">یادداشت‌های انتشار</a>
+      &nbsp;·&nbsp;
+      <a href="https://github.com/amirh00sain/zed" target="_blank" rel="noopener">سورس‌کد</a>
+    </span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var BASE = "https://github.com/amirh00sain/zed/releases/download/v2.0.0/";
+
+  var FILES = {
+    win64:    { file: "zed-windows-x86_64.exe", name: "ویندوز ۶۴ بیتی",   os: "ویندوز",  arch: "x86_64" },
+    lin_app:  { file: "zed-x86_64.AppImage",    name: "لینوکس (AppImage)", os: "لینوکس",  arch: "x86_64" },
+    lin_bin:  { file: "zed-linux-x86_64",       name: "لینوکس (باینری)",   os: "لینوکس",  arch: "x86_64" },
+    apk:      { file: "zed-android.apk",        name: "اندروید (APK)",     os: "اندروید", arch: "همه معماری‌ها" }
+  };
+
+  var ORDER = ["win64", "lin_app", "lin_bin", "apk"];
+
+  var detectedEl = document.getElementById("detected");
+  var mainBtn    = document.getElementById("mainBtn");
+  var mainLabel  = document.getElementById("mainLabel");
+  var mainFile   = document.getElementById("mainFile");
+  var grid       = document.getElementById("grid");
+  var altToggle  = document.getElementById("altToggle");
+
+  function h(tag, attrs, text) {
+    var el = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+    if (text != null) el.textContent = text;
+    return el;
+  }
+
+  function fileUrl(key) { return BASE + FILES[key].file; }
+
+  function renderGrid(recommendedKey) {
+    grid.innerHTML = "";
+    var groups = { "ویندوز": [], "لینوکس": [], "اندروید": [] };
+    ORDER.forEach(function (k) { groups[FILES[k].os].push(k); });
+    Object.keys(groups).forEach(function (os) {
+      var isRecGroup = recommendedKey && FILES[recommendedKey].os === os;
+      var card = h("div", { class: "card" + (isRecGroup ? " is-recommended" : "") });
+      card.appendChild(h("h3", null, os));
+      card.appendChild(h("p", { class: "arch" },
+        os === "ویندوز" ? "Windows 10 به بالا، ۶۴ بیتی" :
+        os === "لینوکس" ? "x86_64، توزیع‌های رایج" : "Android، همه معماری‌ها"));
+      var ul = h("ul");
+      groups[os].forEach(function (k) {
+        var li = h("li");
+        var a = h("a", { class: "file", href: fileUrl(k) });
+        a.appendChild(h("span", null, FILES[k].file));
+        a.appendChild(h("span", { class: "badge" }, k === recommendedKey ? "پیشنهادی" : FILES[k].arch));
+        li.appendChild(a);
+        ul.appendChild(li);
+      });
+      card.appendChild(ul);
+      grid.appendChild(card);
+    });
+  }
+
+  function setMain(key, osLabel) {
+    mainBtn.removeAttribute("aria-disabled");
+    mainBtn.href = fileUrl(key);
+    mainBtn.target = "_blank";
+    mainBtn.rel = "noopener";
+    mainLabel.textContent = "دانلود " + FILES[key].name;
+    mainFile.textContent = FILES[key].file;
+    detectedEl.innerHTML = "";
+    detectedEl.appendChild(document.createTextNode("دستگاه شما: "));
+    detectedEl.appendChild(h("strong", null, osLabel));
+  }
+
+  function setUnsupported(osLabel, reason) {
+    mainBtn.setAttribute("aria-disabled", "true");
+    mainLabel.textContent = "نسخه‌ای برای " + osLabel + " منتشر نشده";
+    mainFile.textContent = "";
+    detectedEl.textContent = reason;
+  }
+
+  async function detect() {
+    var ua = navigator.userAgent || "";
+    var uad = navigator.userAgentData;
+    var platform = "";
+    var arch = "";
+    var bitness = "";
+
+    if (uad) {
+      platform = uad.platform || "";
+      try {
+        var hi = await uad.getHighEntropyValues(["architecture", "bitness"]);
+        arch = (hi.architecture || "").toLowerCase();
+        bitness = String(hi.bitness || "");
+      } catch (e) { /* fall back to UA sniffing */ }
+    }
+
+    var isAndroid = /android/i.test(ua) || /android/i.test(platform);
+    var isApple   = /iphone|ipad|ipod|macintosh|mac os/i.test(ua) || /macos/i.test(platform);
+    var isWindows = /windows/i.test(ua) || /windows/i.test(platform);
+    var isLinux   = !isAndroid && (/linux/i.test(ua) || /linux/i.test(platform));
+
+    if (isAndroid) {
+      setMain("apk", "اندروید");
+      renderGrid("apk");
+      return;
+    }
+
+    if (isApple) {
+      setUnsupported("macOS / iOS", "zed فعلاً برای macOS و iOS منتشر نشده است. از ویندوز، لینوکس یا اندروید استفاده کنید.");
+      renderGrid(null);
+      return;
+    }
+
+    if (isWindows) {
+      var win32 = (arch === "x86" && bitness === "32");
+      if (win32) {
+        setUnsupported("ویندوز ۳۲ بیتی", "نسخه ۳۲ بیتی ویندوز در این ریلیز موجود نیست. فایل ۶۴ بیتی را دانلود کنید یا سیستم را بررسی کنید.");
+        renderGrid(null);
+      } else {
+        setMain("win64", "ویندوز ۶۴ بیتی");
+        renderGrid("win64");
+      }
+      return;
+    }
+
+    if (isLinux) {
+      var isArm = arch.indexOf("arm") === 0 || /aarch64|arm64/i.test(ua);
+      if (isArm) {
+        setUnsupported("لینوکس arm", "نسخه‌ی arm لینوکس در این ریلیز ساخته نشده است. روی سیستم x86_64 اجرا کنید.");
+        renderGrid(null);
+      } else {
+        setMain("lin_app", "لینوکس x86_64");
+        renderGrid("lin_app");
+      }
+      return;
+    }
+
+    setMain("win64", "دستگاه نامشخص");
+    detectedEl.appendChild(document.createTextNode(" — فایل مناسب را از لیست زیر انتخاب کنید."));
+    renderGrid(null);
+  }
+
+  altToggle.addEventListener("click", function () {
+    document.getElementById("downloads").scrollIntoView({ behavior: "smooth" });
+  });
+
+  renderGrid(null);
+  detect();
+})();
+</script>
+</body>
+</html>
