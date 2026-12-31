@@ -181,6 +181,8 @@ impl Bridge {
         let kind_int = match kind {
             TextInputKind::Sni => 0,    // Bridge.KIND_SNI
             TextInputKind::Search => 1, // Bridge.KIND_SEARCH
+            // Desktop-only field (Windows proxy port); never shown on Android.
+            TextInputKind::Port => 0,
         };
         self.with_env(|env| {
             let class = unsafe { JClass::from_raw(self.class.as_raw()) };
@@ -970,6 +972,9 @@ fn drain_actions(
                 }
                 *ime_session = false;
             }
+            // Desktop-only action (Windows system proxy / port); Android has no
+            // desktop section so nothing to persist.
+            Action::SaveDesktop { .. } => {}
             Action::SaveSettings(s) => {
                 if let Some(path) = settings_file {
                     // Atomic replace: a kill mid-write must not
