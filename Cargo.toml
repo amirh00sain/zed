@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "android/rust"]
+members = [".", "android/rust", "rust-ui", "windows"]
 resolver = "3"
 
 [package]

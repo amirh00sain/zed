@@ -1,0 +1,30 @@
+[package]
+name = "zed-rust-ui"
+version = "2.0.0"
+edition = "2021"
+description = "ZED Android UI written in Rust (NativeActivity + own software renderer, HyperSpring design)"
+license = "Apache-2.0"
+
+[lib]
+name = "zed_rust_ui"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "render"
+path = "src/bin/render.rs"
+
+[dependencies]
+ab_glyph = "0.2"
+ttf-parser = "0.25"
+png = "0.17" # desktop render tool only
+
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity = { version = "0.6", features = ["native-activity"] }
+jni = "0.21"
+
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
