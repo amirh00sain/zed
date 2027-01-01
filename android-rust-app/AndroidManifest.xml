@@ -1,19 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.zed.proxy.rust12"
-    android:versionCode="201"
-    android:versionName="2.1.1">
+    android:versionCode="202"
+    android:versionName="2.1.2">
 
-    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+    <!-- minSdk 24 (Android 7.0) matches the Kotlin app; the shim guards every
+         API 26+ call (notification channel, startForegroundService, FGS type)
+         behind Build.VERSION.SDK_INT checks. -->
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Hardware features are NOT required: the UI reads touch/mouse where
+         present, portrait is the designed layout, and GPU compositing falls
+         back to the software renderer when GLES3/EGL is unavailable. Marking
+         them required="false" keeps the APK installable on emulators,
+         Chromebooks, TV boxes and devices that do not advertise portrait. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.faketouch" android:required="false" />
+    <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
+    <uses-feature android:glEsVersion="0x00030000" android:required="false" />
+
     <application
         android:label="ZED"
         android:icon="@mipmap/ic_launcher"
-        android:extractNativeLibs="true"
+        android:extractNativeLibs="false"
         android:hasCode="true"
         android:allowBackup="false"
         android:theme="@android:style/Theme.Material.NoActionBar">

@@ -1030,3 +1030,52 @@ is not connected to the engine" — while the Kotlin app is fine.
   `Install certificate` → `Start` → allow VPN → Log shows `tunnel up`).
   logcat tags to watch if anything fails: `zed-rust:` (bridge resolution),
   `zed-ca`, `zed-sni`, `zed`.
+
+---
+
+## v2.1.2 (v14) — universal multi-ABI APK + install-compatibility fixes
+
+Goal: the Rust APK installed on some phones and not on others. Root causes found by auditing the
+v2.1.1 APK (`aapt2 dump badging`, `apksigner verify --verbose`, `zipalign -c`, `llvm-readelf -l`):
+
+1. **Only `arm64-v8a` was bundled.** 32-bit-only ARM phones (older/budget devices, `armeabi-v7a`)
+   and x86_64 emulators/Chromebooks/Intel tablets got `INSTALL_FAILED_NO_MATCHING_ABIS`
+   ("App not installed"). 64-bit-only phones were fine, 32-bit phones could never install it.
+   - **Fix:** `scripts/build-rust-apk.sh` now cross-compiles `libzed_rust_ui.so`,
+     `libzed_android.so` and `libtun2proxy.so` for **three ABIs** and packages one universal APK:
+     `arm64-v8a` (`aarch64-linux-android`), `armeabi-v7a` (`armv7-linux-androideabi`),
+     `x86_64` (`x86_64-linux-android`), all at API 24. `.cargo/config.toml` carries the three
+     NDK clang wrappers.
+2. **`minSdkVersion` was 26 (Android 8.0).** Android 7.0/7.1 phones (API 24/25) were refused at
+   install. The Java shim already guards every API 26+ call behind `Build.VERSION.SDK_INT`
+   (notification channel, `startForegroundService`, `startForeground` FGS type).
+   - **Fix:** `minSdkVersion 24` (same as the Kotlin `zed-android.apk`); `d8 --min-api 24`.
+     `targetSdkVersion` stays 34.
+3. **Signature was v2+v3 only (no JAR/v1).** Fine for modern Android, but some OEM package
+   installers/older sideload paths only accept a v1 JAR signature.
+   - **Fix:** `apksigner` now signs with `--v1-signing-enabled true --v2-signing-enabled true
+     --v3-signing-enabled true`. Same keystore as v2.1.1 (`build/debug.keystore`,
+     cert SHA-256 `53a1f3f0…5b08`) → in-place upgrade from v2.1.1 works without
+     `INSTALL_FAILED_UPDATE_INCOMPATIBLE`; package stays `app.zed.proxy.rust12`.
+4. **Packaging/alignment for Android 15+ 16 KB page devices.** `extractNativeLibs="true"` with
+   stored-but-4 KB-aligned `.so`s.
+   - **Fix:** `android:extractNativeLibs="false"`, native libs stored uncompressed (`zip -0`) and
+     zip-aligned with `zipalign -P 16 4` (every `.so` data offset is a multiple of 16384, checked);
+     every ELF `LOAD` segment is 16 KB aligned (`-Wl,-z,max-page-size=16384`, checked for all 3 ABIs).
+5. **Implied required hardware features.** `screenOrientation="portrait"` implied
+   `android.hardware.screen.portrait` as *required*, and `faketouch` as implied.
+   - **Fix:** explicit `<uses-feature … required="false">` for touchscreen, faketouch,
+     screen.portrait and `glEsVersion 0x00030000` (GPU compositing falls back to the software
+     renderer, so GLES3 is not required).
+6. **Manifest audit (all OK already):** `android:exported` present on NativeActivity (true),
+   PermActivity (false) and ZedVpnService (false); no `debuggable`, no `testOnly`; permissions
+   INTERNET + FOREGROUND_SERVICE + FOREGROUND_SERVICE_SPECIAL_USE + POST_NOTIFICATIONS;
+   `FLAG_IMMUTABLE` on all PendingIntents.
+
+- `versionName 2.1.2` / `versionCode 202` (was 201) in `AndroidManifest.xml`, crate versions and
+  the in-app version labels (`rust-ui/src/ui.rs`).
+- All v2.1.1 fixes are kept: `activity.getClassLoader()` JNI bridge lookup (`android.rs`),
+  `WM_MOUSELEAVE` constant in the Windows `wnd_proc`, 37/37 UI tests passing.
+- Built artifacts v2.1.2: universal APK 42 MB (9 native libs, 3 ABIs), Windows `ZED.exe` PE32+
+  x86-64 GUI, static CRT, system DLLs only (wininet, ws2_32, bcrypt, …). Still not run on a
+  physical phone; the next check is installing on both a 64-bit and a 32-bit device.

@@ -3921,11 +3921,11 @@ impl App {
         y += 20.0 + 14.0;
         self.begin_block(cv, y, 24.0, false);
         if !self.culled(y, 24.0) {
-            let vw = cv.text_width("v2.1.1", 12.0, Weight::MonoBold, 0.0) + 20.0;
+            let vw = cv.text_width("v2.1.2", 12.0, Weight::MonoBold, 0.0) + 20.0;
             let ver = Rect::new(180.0 - vw / 2.0, y, vw, 24.0);
             cv.rrect(ver, 12.0, p.accent_soft);
             cv.rrect_stroke(ver, 12.0, 0.8, p.accent.alpha(0.35));
-            cv.text_centered("v2.1.1", 180.0, ver.cy() + 12.0 * 0.36, 12.0, Weight::MonoBold, p.accent, 0.0);
+            cv.text_centered("v2.1.2", 180.0, ver.cy() + 12.0 * 0.36, 12.0, Weight::MonoBold, p.accent, 0.0);
         }
         cv.pop_transform();
         y += 24.0 + 34.0;
@@ -3985,7 +3985,7 @@ impl App {
             p,
             y,
             &[
-                (Icon::Tag, "Version", "ZED 2.1.1", None, false),
+                (Icon::Tag, "Version", "ZED 2.1.2", None, false),
                 (Icon::Sparkle, "Interface", "Liquid-glass bar, dot network, springs and expandable settings rows.", None, false),
                 (Icon::Cpu, "Engine", "Local HTTP/HTTPS proxy with DoH resolution and an SNI-shielding fallback.", None, false),
             ],
@@ -5643,11 +5643,11 @@ impl App {
         }
         cv.text_centered("ZED", left_w / 2.0, 196.0, 46.0, Weight::Black, p.fg, -0.025);
         cv.text_centered("Local proxy · DoH · SNI shield", left_w / 2.0, 228.0, 14.0, Weight::Regular, p.text2, 0.0);
-        let vw = cv.text_width("v2.1.1", 12.0, Weight::MonoBold, 0.0) + 20.0;
+        let vw = cv.text_width("v2.1.2", 12.0, Weight::MonoBold, 0.0) + 20.0;
         let ver = Rect::new(left_w / 2.0 - vw / 2.0, 244.0, vw, 24.0);
         cv.rrect(ver, 12.0, p.accent_soft);
         cv.rrect_stroke(ver, 12.0, 0.8, p.accent.alpha(0.35));
-        cv.text_centered("v2.1.1", left_w / 2.0, ver.cy() + 12.0 * 0.36, 12.0, Weight::MonoBold, p.accent, 0.0);
+        cv.text_centered("v2.1.2", left_w / 2.0, ver.cy() + 12.0 * 0.36, 12.0, Weight::MonoBold, p.accent, 0.0);
         // marquee inside hero
         let words = ["Local proxy", "DoH", "SNI shield", "Liquid glass"];
         let widths = [
@@ -5693,7 +5693,7 @@ impl App {
             y,
             right_w,
             &[
-                (Icon::Tag, "Version", "ZED 2.1.1", None, false),
+                (Icon::Tag, "Version", "ZED 2.1.2", None, false),
                 (Icon::Sparkle, "Interface", "Liquid-glass sidebar, dot network, springs and expandable settings rows.", None, false),
                 (Icon::Cpu, "Engine", "Local HTTP/HTTPS proxy with DoH resolution and an SNI-shielding fallback.", None, false),
             ],
@@ -5850,7 +5850,7 @@ impl App {
                 Tab::Home => ("Home", "Local proxy · DoH · SNI shield"),
                 Tab::Log => ("Log", "Live output from the ZED core, exactly as it writes it."),
                 Tab::Settings => ("Settings", "ZED's real settings."),
-                Tab::About => ("About", "ZED 2.1.1 · local proxy, no server, no account"),
+                Tab::About => ("About", "ZED 2.1.2 · local proxy, no server, no account"),
             }
         };
         let (a1, dy1) = self.w_cascade(1.0);
