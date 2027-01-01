@@ -953,3 +953,80 @@ big/wide, not phone model. v2 (`zed-windows-v2`, v1 preserved):
   (15s true 120fps). UI tests 36/36, core 8/8. Cross-compiled
   PE32+ GUI x86-64 ZED.exe via scripts/build-windows.sh.
   Not tested on real Windows.
+
+---
+
+## v13 — real-device fixes (Android JNI bridge + Windows window proc)
+
+Amir installed the v2.1.0 builds on a real phone and reported: buttons do
+nothing (`Start` / `Install certificate`), no VPN service appears, "the UI
+is not connected to the engine" — while the Kotlin app is fine.
+
+### Root causes (both were real, both silent)
+
+1. **Android — the Java shim class was never found (Bridge = None).**
+   `rust-ui/src/android.rs::resolve_bridge_class` resolved
+   `app.zed.proxy.rust.Bridge` through
+   `activity.getClass().getClassLoader()`. That is `Class.getClassLoader()`
+   on `android.app.NativeActivity` — a framework class from the boot
+   classpath — so the loader is `null`/BootClassLoader and has none of the
+   app's classes.dex on its path. `loadClass` failed, the `Option` chain
+   returned `None`, `Bridge::new` returned `None`, and **every** JNI call
+   (poll state/log/CA, `startVpn`, `stopVpn`, `installCa`, `copyText`,
+   `openUrl`, keyboard) was skipped without logging anything. The Rust UI
+   rendered and its pure-Rust controls worked, but nothing reached the
+   engine: CA always "NOT installed", Start/Install certificate did nothing,
+   no VPN consent / service ever started.
+   - **Fix:** resolve through the *Context* method
+     `activity.getClassLoader()` called on the Activity **instance** (the
+     app's PathClassLoader), with fallbacks in order:
+     `activity.getApplicationContext().getClassLoader()`,
+     `ClassLoader.getSystemClassLoader()`, and JNI `FindClass`.
+   - JNI exceptions are no longer swallowed: every call logs the Java
+     exception text to logcat (`zed-rust: JNI exception in …`) and a missing
+     class logs which loader path failed.
+   - The bridge resolves lazily and retries, so a temporary failure no longer
+     kills the whole session; the Activity global ref is refreshed on
+     `Resume`/`InitWindow` (activity recreation).
+   - The android_main thread attaches with `attach_current_thread_permanently`
+     instead of attach/detach on every call.
+   - `Start`/`Stop`/`Install certificate` actions now schedule an immediate
+     platform poll (≤ 250ms) so status/CA/VPN-consent results show at once.
+
+2. **Windows — `WM_MOUSELEAVE` turned the window procedure into a catch-all.**
+   `windows-sys` 0.59 does not export `WM_MOUSELEAVE`, so in
+   `windows/src/main.rs::wnd_proc` the arm `WM_MOUSELEAVE => …` was compiled
+   as an irrefutable variable binding. Every arm after it — `WM_LBUTTONUP`,
+   `WM_MOUSEWHEEL`, `WM_CHAR`, `WM_KEYDOWN`, `WM_GETMINMAXINFO`, `WM_CLOSE`,
+   `WM_DESTROY`, `DefWindowProcW` — was unreachable (compiler warnings
+   "unreachable pattern"). On Windows that meant mouse-up never arrived
+   (`touch_up` never fired → every button did nothing), no keyboard input,
+   and the window could not be closed.
+   - **Fix:** `const WM_MOUSELEAVE: u32 = 0x02A3;` — a real constant pattern,
+     so all arms are live again. No unreachable-pattern warnings remain.
+
+### Tests / verification
+
+- `cargo test -p zed-rust-ui`: **37/37** pass, including the new
+  `phone_layout_taps_fire_their_actions` (real taps on the phone layout for
+  Start/Stop, Install certificate, theme toggle, Log copy/clear, Save SNI,
+  SNI keyboard + Back → HideKeyboard).
+- Android APK: `app.zed.proxy.rust12`, versionName **2.1.1** / versionCode
+  201, arm64-v8a, debug-signed (APK Signature Scheme v2+v3 verified),
+  zipalign-verified; `libzed_rust_ui.so` exports `ANativeActivity_onCreate`,
+  `android_main`, `android_on_create`, EGL/GLES; core JNI symbols
+  `Java_app_zed_proxy_Core_*` present; 16KB LOAD alignment; only Android
+  system `DT_NEEDED`; `classes.dex` contains `Bridge`, `PermActivity`,
+  `ZedVpnService`, `Core`; new bridge strings present in the `.so`.
+- Windows `ZED.exe`: PE32+ x86-64 GUI subsystem, imports only system DLLs
+  (advapi32, bcrypt, gdi32, kernel32, ntdll, shell32, user32, wininet,
+  ws2_32, api-ms-win-core-synch), static CRT (no VCRUNTIME140); builds
+  without the unreachable-pattern warning.
+- Linux: the Dioxus desktop GUI (`src/gui.rs`) shares the same `session`
+  module as Windows and was untouched; its Start / Stop / Install CA
+  handlers call `session::run`, `ca::load_ca` and `trust::ensure_installed`
+  (no JNI bridge involved).
+- **Still needs on-device confirmation on Amir's phone** (install APK →
+  `Install certificate` → `Start` → allow VPN → Log shows `tunnel up`).
+  logcat tags to watch if anything fails: `zed-rust:` (bridge resolution),
+  `zed-ca`, `zed-sni`, `zed`.

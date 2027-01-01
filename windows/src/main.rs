@@ -63,6 +63,16 @@ mod win {
     const CLASS_NAME: &str = "ZEDWindowsUI";
     const LOGO_PNG: &[u8] = include_bytes!("../../rust-ui/assets/logo-model33.png");
 
+    /// `WM_MOUSELEAVE` (0x02A3) is not exported by windows-sys 0.59's
+    /// WindowsAndMessaging module. Writing it as an identifier in the
+    /// wnd_proc match made it a catch-all variable binding, so every
+    /// arm after it — mouse-up, wheel, keys, WM_GETMINMAXINFO,
+    /// WM_CLOSE, WM_DESTROY and DefWindowProc — was unreachable: on
+    /// Windows clicks never completed (buttons did nothing), typing
+    /// was ignored and the window could not be closed. Declaring the
+    /// real value keeps it a constant pattern.
+    const WM_MOUSELEAVE: u32 = 0x02A3;
+
     fn wide(s: &str) -> Vec<u16> {
         OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
     }

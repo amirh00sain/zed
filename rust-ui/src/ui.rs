@@ -3921,11 +3921,11 @@ impl App {
         y += 20.0 + 14.0;
         self.begin_block(cv, y, 24.0, false);
         if !self.culled(y, 24.0) {
-            let vw = cv.text_width("v2.0.0", 12.0, Weight::MonoBold, 0.0) + 20.0;
+            let vw = cv.text_width("v2.1.1", 12.0, Weight::MonoBold, 0.0) + 20.0;
             let ver = Rect::new(180.0 - vw / 2.0, y, vw, 24.0);
             cv.rrect(ver, 12.0, p.accent_soft);
             cv.rrect_stroke(ver, 12.0, 0.8, p.accent.alpha(0.35));
-            cv.text_centered("v2.0.0", 180.0, ver.cy() + 12.0 * 0.36, 12.0, Weight::MonoBold, p.accent, 0.0);
+            cv.text_centered("v2.1.1", 180.0, ver.cy() + 12.0 * 0.36, 12.0, Weight::MonoBold, p.accent, 0.0);
         }
         cv.pop_transform();
         y += 24.0 + 34.0;
@@ -3985,7 +3985,7 @@ impl App {
             p,
             y,
             &[
-                (Icon::Tag, "Version", "ZED 2.0.0", None, false),
+                (Icon::Tag, "Version", "ZED 2.1.1", None, false),
                 (Icon::Sparkle, "Interface", "Liquid-glass bar, dot network, springs and expandable settings rows.", None, false),
                 (Icon::Cpu, "Engine", "Local HTTP/HTTPS proxy with DoH resolution and an SNI-shielding fallback.", None, false),
             ],
@@ -5643,11 +5643,11 @@ impl App {
         }
         cv.text_centered("ZED", left_w / 2.0, 196.0, 46.0, Weight::Black, p.fg, -0.025);
         cv.text_centered("Local proxy · DoH · SNI shield", left_w / 2.0, 228.0, 14.0, Weight::Regular, p.text2, 0.0);
-        let vw = cv.text_width("v2.0.0", 12.0, Weight::MonoBold, 0.0) + 20.0;
+        let vw = cv.text_width("v2.1.1", 12.0, Weight::MonoBold, 0.0) + 20.0;
         let ver = Rect::new(left_w / 2.0 - vw / 2.0, 244.0, vw, 24.0);
         cv.rrect(ver, 12.0, p.accent_soft);
         cv.rrect_stroke(ver, 12.0, 0.8, p.accent.alpha(0.35));
-        cv.text_centered("v2.0.0", left_w / 2.0, ver.cy() + 12.0 * 0.36, 12.0, Weight::MonoBold, p.accent, 0.0);
+        cv.text_centered("v2.1.1", left_w / 2.0, ver.cy() + 12.0 * 0.36, 12.0, Weight::MonoBold, p.accent, 0.0);
         // marquee inside hero
         let words = ["Local proxy", "DoH", "SNI shield", "Liquid glass"];
         let widths = [
@@ -5693,7 +5693,7 @@ impl App {
             y,
             right_w,
             &[
-                (Icon::Tag, "Version", "ZED 2.0.0", None, false),
+                (Icon::Tag, "Version", "ZED 2.1.1", None, false),
                 (Icon::Sparkle, "Interface", "Liquid-glass sidebar, dot network, springs and expandable settings rows.", None, false),
                 (Icon::Cpu, "Engine", "Local HTTP/HTTPS proxy with DoH resolution and an SNI-shielding fallback.", None, false),
             ],
@@ -5850,7 +5850,7 @@ impl App {
                 Tab::Home => ("Home", "Local proxy · DoH · SNI shield"),
                 Tab::Log => ("Log", "Live output from the ZED core, exactly as it writes it."),
                 Tab::Settings => ("Settings", "ZED's real settings."),
-                Tab::About => ("About", "ZED 2.0.0 · local proxy, no server, no account"),
+                Tab::About => ("About", "ZED 2.1.1 · local proxy, no server, no account"),
             }
         };
         let (a1, dy1) = self.w_cascade(1.0);
@@ -6815,6 +6815,159 @@ mod tests {
         app.draw(&mut cv);
         assert!(app.hit_center("sni-field").is_some(), "wide SNI field hit");
         assert!(app.hit_at(settings.0, settings.1));
+    }
+
+    /// First live hit that satisfies `pred` (its centre, design dp).
+    fn find_hit(app: &App, pred: impl Fn(Hit) -> bool) -> Option<(f32, f32)> {
+        app.hits
+            .iter()
+            .rev()
+            .find(|(_, h)| pred(*h))
+            .map(|(r, _)| (r.cx(), r.cy()))
+    }
+
+    /// Scroll a page until a hit matching `pred` sits in the visible strip
+    /// above the navbar, tap it and return.
+    fn tap_visible_hit(
+        app: &mut App,
+        cv: &mut Canvas,
+        tab: Tab,
+        pred: impl Fn(Hit) -> bool,
+    ) -> bool {
+        for scroll in [0.0, 150.0, 300.0, 450.0, 600.0, 750.0, 900.0, 1050.0] {
+            app.set_scroll(tab, scroll);
+            app.draw(cv);
+            if let Some((x, y)) = find_hit(app, &pred) {
+                if y > 52.0 && y < app.draw_dh - 88.0 {
+                    tap(app, cv, x, y);
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// The Android shell (rust-ui/src/android.rs) only acts on Action::*
+    /// drained from App.actions. Every control on the phone layout must
+    /// be reachable by a real tap and emit its action - no dead buttons.
+    #[test]
+    fn phone_layout_taps_fire_their_actions() {
+        let (mut app, mut cv) = app_on(Tab::Home);
+        assert!(!app.simulate, "phone UI test drives real actions");
+
+        // Start on Home -> StartVpn with the saved SNI.
+        let (x, y) = app.hit_center("connect").expect("connect hit");
+        tap(&mut app, &mut cv, x, y);
+        assert_eq!(app.conn, Conn::Starting);
+        assert!(
+            app.actions.contains(&Action::StartVpn { sni: "google.com".to_string() }),
+            "Start tap actions: {:?}",
+            app.actions
+        );
+        app.actions.clear();
+
+        // Tapping the same button while connecting cancels -> StopVpn.
+        let (x, y) = app.hit_center("connect").unwrap();
+        tap(&mut app, &mut cv, x, y);
+        assert!(
+            app.actions.contains(&Action::StopVpn),
+            "Cancel tap actions: {:?}",
+            app.actions
+        );
+        app.actions.clear();
+        app.set_platform_state(false, false, false, "", "");
+        assert_eq!(app.conn, Conn::Idle);
+
+        // Home -> Install certificate row -> InstallCa.
+        assert!(
+            tap_visible_hit(&mut app, &mut cv, Tab::Home, |h| h == Hit::InstallCa),
+            "install certificate row reachable"
+        );
+        assert!(
+            app.actions.contains(&Action::InstallCa),
+            "Install certificate actions: {:?}",
+            app.actions
+        );
+        app.actions.clear();
+
+        // Settings -> theme toggle -> SaveSettings with the flipped theme.
+        app.select_tab(Tab::Settings);
+        app.settle();
+        let before = app.settings.dark;
+        assert!(
+            tap_visible_hit(&mut app, &mut cv, Tab::Settings, |h| h == Hit::ToggleTheme),
+            "theme toggle reachable"
+        );
+        assert_eq!(app.settings.dark, !before);
+        assert!(
+            app.actions
+                .iter()
+                .any(|a| matches!(a, Action::SaveSettings(s) if s.dark == !before)),
+            "theme toggle actions: {:?}",
+            app.actions
+        );
+        app.actions.clear();
+
+        // Log -> Copy with a non-empty log -> CopyText with the log text.
+        app.select_tab(Tab::Log);
+        app.settle();
+        app.log.push_block("tunnel up");
+        assert!(
+            tap_visible_hit(&mut app, &mut cv, Tab::Log, |h| h == Hit::CopyLog),
+            "copy button reachable"
+        );
+        assert!(
+            app.actions
+                .iter()
+                .any(|a| matches!(a, Action::CopyText(t) if t.contains("tunnel up"))),
+            "copy actions: {:?}",
+            app.actions
+        );
+        app.actions.clear();
+
+        // Log -> Clear empties the log (pure UI state, no platform call).
+        assert!(
+            tap_visible_hit(&mut app, &mut cv, Tab::Log, |h| h == Hit::ClearLog),
+            "clear button reachable"
+        );
+        assert!(app.log.is_empty(), "clear empties the log");
+
+        // Settings -> Save SNI with a new host -> SaveSettings.
+        app.select_tab(Tab::Settings);
+        app.settle();
+        app.sni_edit = "example.org".to_string();
+        app.editing = true;
+        assert!(
+            tap_visible_hit(&mut app, &mut cv, Tab::Settings, |h| h == Hit::SaveSni),
+            "save SNI button reachable"
+        );
+        assert_eq!(app.settings.sni, "example.org");
+        assert!(
+            app.actions
+                .iter()
+                .any(|a| matches!(a, Action::SaveSettings(s) if s.sni == "example.org")),
+            "save SNI actions: {:?}",
+            app.actions
+        );
+        app.actions.clear();
+
+        // Settings -> SNI field opens the IME -> ShowKeyboard (Sni).
+        assert!(
+            tap_visible_hit(&mut app, &mut cv, Tab::Settings, |h| h == Hit::SniField),
+            "SNI field reachable"
+        );
+        assert!(
+            app.actions
+                .iter()
+                .any(|a| matches!(a, Action::ShowKeyboard { kind: TextInputKind::Sni, .. })),
+            "SNI field actions: {:?}",
+            app.actions
+        );
+        assert!(app.editing);
+        // Back ends the edit and asks the shim to hide the keyboard.
+        app.actions.clear();
+        assert!(app.back());
+        assert!(app.actions.contains(&Action::HideKeyboard));
     }
 
     #[test]

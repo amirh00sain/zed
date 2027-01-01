@@ -16,67 +16,237 @@ use crate::ui::{Action, AnimState, App, TextInputKind};
 use android_activity::input::{InputEvent, KeyAction, Keycode, MotionAction};
 use android_activity::{AndroidApp, MainEvent, PollEvent};
 use android_activity::ndk::hardware_buffer_format::HardwareBufferFormat;
-use jni::objects::{JClass, JObject, JString, JValue};
+use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
 use jni::{JNIEnv, JavaVM};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+/// Fully-qualified name of the Java shim class (see ../shim).
+const BRIDGE_CLASS_NAME: &str = "app.zed.proxy.rust.Bridge";
+const BRIDGE_CLASS_SLASH: &str = "app/zed/proxy/rust/Bridge";
+
 /// Cached `app.zed.proxy.rust.Bridge` class (global ref).
 ///
-/// v7 looked the class up with `FindClass` from the native
-/// `android_main` thread on every call. JNI `FindClass` from a native
-/// thread with no Java frame on the stack uses the *system* class
-/// loader, which cannot see app classes in classes.dex — every lookup
-/// failed with NoClassDefFoundError, so the whole Java shim (poll,
-/// Start, CA install, clipboard, keyboard) was unreachable from Rust.
-/// (android-activity's own glue documents exactly this trap.)
+/// Getting a class from native code on Android has two well-known
+/// traps, and both have to be avoided here:
 ///
-/// Fix: resolve the class once through the Activity's own class
-/// loader (`activity.getClass().getClassLoader().loadClass(...)`),
-/// which works from any thread, and cache it as a global ref. The
-/// same resolution also runs in `android_on_create`, on the Java main
-/// thread during onCreate, where the app class loader is in scope.
-static BRIDGE_CLASS: OnceLock<jni::objects::GlobalRef> = OnceLock::new();
+/// 1. JNI `FindClass` from the native `android_main` thread has no
+///    Java frame on the stack, so ART looks the class up with the
+///    *system* class loader, which cannot see app classes in
+///    classes.dex (NoClassDefFoundError).
+/// 2. `activity.getClass().getClassLoader()` is the loader of
+///    `android.app.NativeActivity` itself — a framework class from
+///    the boot classpath. That loader (null / BootClassLoader) does
+///    not have the app's dex on its path either, so `loadClass`
+///    throws ClassNotFoundException. This is what v12 of the shim
+///    did: the lookup silently returned None, `Bridge::new` returned
+///    None, and *every* Java call (Start, VPN consent, certificate
+///    install, status/log poll, clipboard, keyboard, links) was
+///    dropped without a trace — the UI looked "not connected to the
+///    engine".
+///
+/// The app's loader is the *Context* method `activity.getClassLoader()`
+/// (Activity inherits it from ContextWrapper/ContextImpl). It is
+/// called on the Activity INSTANCE, never on its Class object, and
+/// cached as a global ref. `android_on_create` primes it on the Java
+/// main thread; if that ever fails, every later call retries, plus
+/// two fallbacks (application context loader, system class loader,
+/// and finally FindClass when a Java frame happens to be on the
+/// stack). Failures are logged to logcat, never swallowed.
+static BRIDGE_CLASS: OnceLock<GlobalRef> = OnceLock::new();
 
-fn resolve_bridge_class(env: &mut JNIEnv, activity: &JObject) -> Option<jni::objects::GlobalRef> {
+/// Print (to logcat, via android-activity's stderr forwarder) any
+/// pending Java exception and clear it. Returns true when one was
+/// pending. Nothing in this bridge may fail silently: a swallowed
+/// JNI exception is exactly how the v12 shim lost its whole
+/// connection to the engine.
+fn log_pending_exception(env: &mut JNIEnv, what: &str) -> bool {
+    if !matches!(env.exception_check(), Ok(true)) {
+        return false;
+    }
+    let thr = env.exception_occurred().ok();
+    let _ = env.exception_clear();
+    let mut text = String::new();
+    if let Some(thr) = thr {
+        if let Ok(v) = env.call_method(&thr, "toString", "()Ljava/lang/String;", &[]) {
+            if let Ok(obj) = v.l() {
+                if let Ok(s) = env.get_string(&JString::from(obj)) {
+                    let s: String = s.into();
+                    text = s;
+                }
+            }
+        }
+        // toString itself must not leave an exception behind.
+        if matches!(env.exception_check(), Ok(true)) {
+            let _ = env.exception_clear();
+        }
+    }
+    if text.is_empty() {
+        eprintln!("zed-rust: JNI exception in {what}");
+    } else {
+        eprintln!("zed-rust: JNI exception in {what}: {text}");
+    }
+    true
+}
+
+/// `loader.loadClass(BRIDGE_CLASS_NAME)` -> new global ref to the class.
+fn load_bridge_via(env: &mut JNIEnv, loader: &JObject, name: &JString) -> Option<GlobalRef> {
+    match env.call_method(
+        loader,
+        "loadClass",
+        "(Ljava/lang/String;)Ljava/lang/Class;",
+        &[JValue::Object(name)],
+    ) {
+        Ok(v) => match v.l() {
+            Ok(cls) if !cls.is_null() => match env.new_global_ref(&cls) {
+                Ok(g) => Some(g),
+                Err(e) => {
+                    eprintln!("zed-rust: new_global_ref(Bridge) failed: {e}");
+                    None
+                }
+            },
+            _ => {
+                eprintln!("zed-rust: ClassLoader.loadClass({BRIDGE_CLASS_NAME}) returned null");
+                None
+            }
+        },
+        Err(e) => {
+            if !log_pending_exception(env, "ClassLoader.loadClass(Bridge)") {
+                eprintln!("zed-rust: ClassLoader.loadClass(Bridge) failed: {e}");
+            }
+            None
+        }
+    }
+}
+
+fn resolve_bridge_class(env: &mut JNIEnv, activity: &JObject) -> Option<GlobalRef> {
     if let Some(c) = BRIDGE_CLASS.get() {
         return Some(c.clone());
     }
-    // activity.getClass().getClassLoader()
-    let activity_class = env.get_object_class(activity).ok()?;
-    let loader = env
-        .call_method(&activity_class, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])
-        .ok()?
-        .l()
-        .ok()?;
-    if loader.is_null() {
-        return None;
+    let name = match env.new_string(BRIDGE_CLASS_NAME) {
+        Ok(s) => s,
+        Err(e) => {
+            log_pending_exception(env, "new_string(Bridge)");
+            eprintln!("zed-rust: new_string(Bridge) failed: {e}");
+            return None;
+        }
+    };
+    let mut found: Option<GlobalRef> = None;
+    let mut how = "";
+
+    // 1) activity.getClassLoader() — the app's own loader (Context method
+    //    on the Activity instance; NOT Class.getClassLoader() of the
+    //    Activity's Class, which is the boot loader of NativeActivity).
+    match env.call_method(activity, "getClassLoader", "()Ljava/lang/ClassLoader;", &[]) {
+        Ok(v) => match v.l() {
+            Ok(loader) if !loader.is_null() => {
+                found = load_bridge_via(env, &loader, &name);
+                if found.is_some() {
+                    how = "activity.getClassLoader()";
+                }
+            }
+            _ => eprintln!("zed-rust: activity.getClassLoader() returned null"),
+        },
+        Err(e) => {
+            if !log_pending_exception(env, "activity.getClassLoader()") {
+                eprintln!("zed-rust: activity.getClassLoader() failed: {e}");
+            }
+        }
     }
-    let name = env.new_string("app.zed.proxy.rust.Bridge").ok()?;
-    let class = env
-        .call_method(
-            &loader,
-            "loadClass",
-            "(Ljava/lang/String;)Ljava/lang/Class;",
-            &[JValue::Object(&name)],
-        )
-        .ok()?
-        .l()
-        .ok()?;
-    if class.is_null() {
-        return None;
+
+    // 2) activity.getApplicationContext().getClassLoader()
+    if found.is_none() {
+        match env.call_method(activity, "getApplicationContext", "()Landroid/content/Context;", &[]) {
+            Ok(v) => match v.l() {
+                Ok(ctx) if !ctx.is_null() => {
+                    match env.call_method(&ctx, "getClassLoader", "()Ljava/lang/ClassLoader;", &[]) {
+                        Ok(v2) => match v2.l() {
+                            Ok(loader) if !loader.is_null() => {
+                                found = load_bridge_via(env, &loader, &name);
+                                if found.is_some() {
+                                    how = "applicationContext.getClassLoader()";
+                                }
+                            }
+                            _ => eprintln!("zed-rust: applicationContext.getClassLoader() returned null"),
+                        },
+                        Err(e) => {
+                            if !log_pending_exception(env, "applicationContext.getClassLoader()") {
+                                eprintln!("zed-rust: applicationContext.getClassLoader() failed: {e}");
+                            }
+                        }
+                    }
+                }
+                _ => eprintln!("zed-rust: getApplicationContext() returned null"),
+            },
+            Err(e) => {
+                if !log_pending_exception(env, "activity.getApplicationContext()") {
+                    eprintln!("zed-rust: activity.getApplicationContext() failed: {e}");
+                }
+            }
+        }
     }
-    let global = env.new_global_ref(&class).ok()?;
-    let _ = BRIDGE_CLASS.set(global.clone());
-    eprintln!("zed-rust: Bridge class resolved via activity class loader");
-    Some(global)
+
+    // 3) java.lang.ClassLoader.getSystemClassLoader()
+    if found.is_none() {
+        match env.find_class("java/lang/ClassLoader") {
+            Ok(cl_cls) => {
+                match env.call_static_method(cl_cls, "getSystemClassLoader", "()Ljava/lang/ClassLoader;", &[]) {
+                    Ok(v) => match v.l() {
+                        Ok(loader) if !loader.is_null() => {
+                            found = load_bridge_via(env, &loader, &name);
+                            if found.is_some() {
+                                how = "ClassLoader.getSystemClassLoader()";
+                            }
+                        }
+                        _ => eprintln!("zed-rust: getSystemClassLoader() returned null"),
+                    },
+                    Err(e) => {
+                        if !log_pending_exception(env, "ClassLoader.getSystemClassLoader()") {
+                            eprintln!("zed-rust: ClassLoader.getSystemClassLoader() failed: {e}");
+                        }
+                    }
+                }
+            }
+            Err(e) => eprintln!("zed-rust: find_class(ClassLoader) failed: {e}"),
+        }
+    }
+
+    // 4) JNI FindClass — works when called from a Java frame whose loader
+    //    can see the app (i.e. android_on_create on the Java main thread).
+    if found.is_none() {
+        match env.find_class(BRIDGE_CLASS_SLASH) {
+            Ok(cls) => match env.new_global_ref(&cls) {
+                Ok(g) => {
+                    found = Some(g);
+                    how = "FindClass";
+                }
+                Err(e) => eprintln!("zed-rust: new_global_ref(Bridge) failed: {e}"),
+            },
+            Err(e) => {
+                if !log_pending_exception(env, "FindClass(Bridge)") {
+                    eprintln!("zed-rust: FindClass(Bridge) failed: {e}");
+                }
+            }
+        }
+    }
+
+    match found {
+        Some(g) => {
+            let _ = BRIDGE_CLASS.set(g.clone());
+            eprintln!("zed-rust: Bridge class resolved via {how}");
+            Some(g)
+        }
+        None => {
+            eprintln!("zed-rust: Bridge class NOT resolved yet (will retry)");
+            None
+        }
+    }
 }
 
 /// Called by android-activity on the Java main thread inside
 /// Activity.onCreate, before android_main starts. Prime the Bridge
-/// class cache here, where FindClass would also work, so the native
-/// thread never has to look the class up cold.
+/// class cache here so the native thread never has to look it up cold.
 #[no_mangle]
 fn android_on_create(state: &android_activity::OnCreateState) {
     eprintln!("zed-rust: android_on_create");
@@ -85,92 +255,170 @@ fn android_on_create(state: &android_activity::OnCreateState) {
             let activity =
                 unsafe { JObject::from_raw(state.activity_as_ptr() as jni::sys::jobject) };
             let _ = resolve_bridge_class(&mut env, &activity);
-            if env.exception_check().unwrap_or(false) {
-                let _ = env.exception_clear();
-            }
+            log_pending_exception(&mut env, "android_on_create");
         }
     }
 }
 
 struct Bridge {
     vm: JavaVM,
-    activity: jni::objects::GlobalRef,
-    class: jni::objects::GlobalRef,
+    /// Global ref to the current Activity (refreshed on Resume/InitWindow
+    /// in case Android recreated it).
+    activity: GlobalRef,
 }
 
 impl Bridge {
     fn new(app: &AndroidApp) -> Option<Bridge> {
         let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM) }.ok()?;
-        let activity = {
-            let env = vm.attach_current_thread().ok()?;
-            let activity = unsafe { JObject::from_raw(app.activity_as_ptr() as jni::sys::jobject) };
-            env.new_global_ref(activity).ok()?
-        };
-        let class = {
-            let mut env = vm.attach_current_thread().ok()?;
-            let activity_obj =
-                unsafe { JObject::from_raw(app.activity_as_ptr() as jni::sys::jobject) };
-            let class = resolve_bridge_class(&mut env, &activity_obj);
-            if env.exception_check().unwrap_or(false) {
-                let _ = env.exception_clear();
+        let mut env = match vm.attach_current_thread_permanently() {
+            Ok(e) => e,
+            Err(e) => {
+                eprintln!("zed-rust: could not attach android_main to the JVM: {e}");
+                return None;
             }
-            class?
         };
-        let bridge = Bridge { vm, activity, class };
+        let activity = unsafe { JObject::from_raw(app.activity_as_ptr() as jni::sys::jobject) };
+        let activity = match env.new_global_ref(&activity) {
+            Ok(g) => g,
+            Err(e) => {
+                log_pending_exception(&mut env, "new_global_ref(activity)");
+                eprintln!("zed-rust: new_global_ref(activity) failed: {e}");
+                return None;
+            }
+        };
+        let bridge = Bridge { vm, activity };
+        // Resolve the shim class and hand the Activity to it. Both are
+        // retried lazily on every call, so a failure here is recoverable
+        // and is logged instead of dropping the whole bridge.
+        bridge.with_env(|env| {
+            match bridge.class(env) {
+                Some(_) => Some(()),
+                None => None,
+            }
+        });
         bridge.call_void("init", "(Landroid/app/Activity;)V", true);
-        eprintln!("zed-rust: Bridge ready");
+        eprintln!(
+            "zed-rust: Bridge {} (class {})",
+            if BRIDGE_CLASS.get().is_some() { "ready" } else { "created, class pending" },
+            if BRIDGE_CLASS.get().is_some() { BRIDGE_CLASS_NAME } else { "not resolved yet" }
+        );
         Some(bridge)
     }
 
-    fn with_env<R>(&self, f: impl FnOnce(&mut JNIEnv) -> Option<R>) -> Option<R> {
-        let mut env = self.vm.attach_current_thread().ok()?;
-        let r = f(&mut env);
-        if env.exception_check().unwrap_or(false) {
-            let _ = env.exception_clear();
+    /// The Bridge class as a JClass, resolving it on first use / retrying
+    /// after a failed attempt. Cached in BRIDGE_CLASS (a global ref that
+    /// lives for the process), so the JClass stays valid.
+    fn class<'a>(&self, env: &mut JNIEnv<'a>) -> Option<JClass<'a>> {
+        let activity = unsafe { JObject::from_raw(self.activity.as_raw()) };
+        let g = resolve_bridge_class(env, &activity)?;
+        Some(unsafe { JClass::from_raw(g.as_raw()) })
+    }
+
+    /// Re-read the Activity pointer from android-activity (it can be a new
+    /// Activity after recreation) and re-run `init` with it.
+    fn refresh_activity(&mut self, app: &AndroidApp) {
+        let ptr = app.activity_as_ptr() as jni::sys::jobject;
+        if ptr.is_null() {
+            return;
         }
+        let mut env = match self.vm.attach_current_thread_permanently() {
+            Ok(e) => e,
+            Err(_) => return,
+        };
+        let activity = unsafe { JObject::from_raw(ptr) };
+        match env.new_global_ref(&activity) {
+            Ok(g) => {
+                self.activity = g;
+                drop(env);
+                self.call_void("init", "(Landroid/app/Activity;)V", true);
+                eprintln!("zed-rust: Bridge activity refreshed");
+            }
+            Err(e) => {
+                log_pending_exception(&mut env, "refresh_activity");
+                eprintln!("zed-rust: refresh_activity failed: {e}");
+            }
+        }
+    }
+
+    fn with_env<R>(&self, f: impl FnOnce(&mut JNIEnv) -> Option<R>) -> Option<R> {
+        // Attach once and stay attached: the android_main thread lives for
+        // the whole process and every frame/poll calls into Java.
+        let mut env = self.vm.attach_current_thread_permanently().ok()?;
+        let r = f(&mut env);
+        log_pending_exception(&mut env, "bridge call");
         r
     }
 
     fn call_void(&self, name: &str, sig: &str, with_activity: bool) {
-        self.with_env(|env| {
-            let class = unsafe { JClass::from_raw(self.class.as_raw()) };
+        let ok = self.with_env(|env| {
+            let class = self.class(env)?;
             let args: &[JValue] = if with_activity {
                 &[JValue::Object(&self.activity)]
             } else {
                 &[]
             };
-            env.call_static_method(class, name, sig, args).ok()?;
-            Some(())
+            match env.call_static_method(class, name, sig, args) {
+                Ok(_) => Some(()),
+                Err(e) => {
+                    if !log_pending_exception(env, name) {
+                        eprintln!("zed-rust: JNI {name} failed: {e}");
+                    }
+                    None
+                }
+            }
         });
+        if ok.is_none() {
+            eprintln!("zed-rust: Bridge.{name} not delivered");
+        }
     }
 
     fn call_string_arg(&self, name: &str, arg: &str) {
-        self.with_env(|env| {
-            let class = unsafe { JClass::from_raw(self.class.as_raw()) };
-            let jarg: JString = env.new_string(arg).ok()?;
-            env.call_static_method(
+        let ok = self.with_env(|env| {
+            let class = self.class(env)?;
+            let jarg: JString = match env.new_string(arg) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("zed-rust: new_string({name}) failed: {e}");
+                    return None;
+                }
+            };
+            match env.call_static_method(
                 class,
                 name,
                 "(Landroid/app/Activity;Ljava/lang/String;)V",
                 &[JValue::Object(&self.activity), JValue::Object(&jarg)],
-            )
-            .ok()?;
-            Some(())
+            ) {
+                Ok(_) => Some(()),
+                Err(e) => {
+                    if !log_pending_exception(env, name) {
+                        eprintln!("zed-rust: JNI {name} failed: {e}");
+                    }
+                    None
+                }
+            }
         });
+        if ok.is_none() {
+            eprintln!("zed-rust: Bridge.{name} not delivered");
+        }
     }
 
     fn call_bool(&self, name: &str) -> Option<bool> {
         self.with_env(|env| {
-            let class = unsafe { JClass::from_raw(self.class.as_raw()) };
-            env.call_static_method(
+            let class = self.class(env)?;
+            match env.call_static_method(
                 class,
                 name,
                 "(Landroid/app/Activity;)Z",
                 &[JValue::Object(&self.activity)],
-            )
-            .ok()?
-            .z()
-            .ok()
+            ) {
+                Ok(v) => v.z().ok(),
+                Err(e) => {
+                    if !log_pending_exception(env, name) {
+                        eprintln!("zed-rust: JNI {name} failed: {e}");
+                    }
+                    None
+                }
+            }
         })
     }
 
@@ -184,10 +432,10 @@ impl Bridge {
             // Desktop-only field (Windows proxy port); never shown on Android.
             TextInputKind::Port => 0,
         };
-        self.with_env(|env| {
-            let class = unsafe { JClass::from_raw(self.class.as_raw()) };
+        let ok = self.with_env(|env| {
+            let class = self.class(env)?;
             let jinitial: JString = env.new_string(initial).ok()?;
-            env.call_static_method(
+            match env.call_static_method(
                 class,
                 "beginTextInput",
                 "(Landroid/app/Activity;Ljava/lang/String;I)V",
@@ -196,10 +444,19 @@ impl Bridge {
                     JValue::Object(&jinitial),
                     JValue::Int(kind_int),
                 ],
-            )
-            .ok()?;
-            Some(())
+            ) {
+                Ok(_) => Some(()),
+                Err(e) => {
+                    if !log_pending_exception(env, "beginTextInput") {
+                        eprintln!("zed-rust: JNI beginTextInput failed: {e}");
+                    }
+                    None
+                }
+            }
         });
+        if ok.is_none() {
+            eprintln!("zed-rust: Bridge.beginTextInput not delivered");
+        }
     }
 
     /// Consume-once IME text: "" when unchanged since the last
@@ -211,7 +468,7 @@ impl Bridge {
     /// conversion here, far below a 120fps frame slice.
     fn poll_text_input(&self) -> Option<String> {
         self.with_env(|env| {
-            let class = unsafe { JClass::from_raw(self.class.as_raw()) };
+            let class = self.class(env)?;
             let v = env
                 .call_static_method(class, "pollTextInput", "()Ljava/lang/String;", &[])
                 .ok()?
@@ -228,12 +485,15 @@ impl Bridge {
     /// "running|starting|ca|error\n<new log lines>"
     fn poll(&self) -> Option<String> {
         self.with_env(|env| {
-            let class = unsafe { JClass::from_raw(self.class.as_raw()) };
+            let class = self.class(env)?;
             let v = env
                 .call_static_method(class, "pollState", "()Ljava/lang/String;", &[])
                 .ok()?
                 .l()
                 .ok()?;
+            if v.is_null() {
+                return None;
+            }
             let s: String = env.get_string(&JString::from(v)).ok()?.into();
             Some(s)
         })
@@ -255,7 +515,7 @@ fn android_main(app: AndroidApp) {
     eprintln!("zed-rust: android_main start");
     let mut state = App::new();
     let settings_file = settings_path(&app);
-    let bridge = Bridge::new(&app);
+    let mut bridge = Bridge::new(&app);
     let mut loaded = false;
     if let Some(path) = &settings_file {
         if let Ok(text) = std::fs::read_to_string(path) {
@@ -360,17 +620,29 @@ fn android_main(app: AndroidApp) {
             .min(next_poll)
             .saturating_duration_since(Instant::now());
         let mut main_event = false;
+        let mut activity_event = false;
         app.poll_events(Some(timeout), |event| {
             if let PollEvent::Main(main) = event {
-                if matches!(main, MainEvent::Destroy) {
-                    destroyed = true;
-                } else if !matches!(main, MainEvent::InputAvailable) {
-                    main_event = true;
+                match main {
+                    MainEvent::Destroy => destroyed = true,
+                    MainEvent::InputAvailable => {}
+                    MainEvent::Resume { .. } | MainEvent::InitWindow { .. } => {
+                        // A new or recreated Activity: android-activity hands
+                        // out a fresh reference, so re-point the Java bridge at it.
+                        main_event = true;
+                        activity_event = true;
+                    }
+                    _ => main_event = true,
                 }
             }
         });
         if destroyed {
             break;
+        }
+        if activity_event {
+            if let Some(b) = bridge.as_mut() {
+                b.refresh_activity(&app);
+            }
         }
         if main_event {
             // Resize (keyboard adjustResize), focus, config: treat
@@ -490,7 +762,12 @@ fn android_main(app: AndroidApp) {
         // must land this same frame, not after the next pacing
         // deadline. The second drain is an empty Vec walk in the
         // common case.
-        drain_actions(&mut state, &bridge, &settings_file, &mut ime_session);
+        if drain_actions(&mut state, &bridge, &settings_file, &mut ime_session) {
+            // Start/Stop/Install CA was handed to the shim: poll the platform
+            // state right away so the UI reflects the dialog/service promptly
+            // instead of waiting out the idle 5s poll interval.
+            next_poll = Instant::now();
+        }
         if ime_session {
             if let Some(b) = &bridge {
                 if let Some(text) = b.poll_text_input() {
@@ -510,7 +787,9 @@ fn android_main(app: AndroidApp) {
                     }
                 }
             }
-            drain_actions(&mut state, &bridge, &settings_file, &mut ime_session);
+            if drain_actions(&mut state, &bridge, &settings_file, &mut ime_session) {
+                next_poll = Instant::now();
+            }
         }
 
         // Poll real platform state on the pacing schedule: 250ms
@@ -926,28 +1205,37 @@ fn android_main(app: AndroidApp) {
 
 /// Drain queued UI actions to the platform shim / settings file.
 /// `ime_session` mirrors whether a hidden-EditText session is live
-/// in the shim (see android_main).
+/// in the shim (see android_main). Returns true when an action that
+/// changes platform state was delivered to the shim (Start / Stop /
+/// Install certificate), so the caller can poll the platform at once.
 fn drain_actions(
     state: &mut App,
     bridge: &Option<Bridge>,
     settings_file: &Option<PathBuf>,
     ime_session: &mut bool,
-) {
+) -> bool {
+    let mut poll_now = false;
     for action in state.actions.drain(..) {
         match action {
             Action::StartVpn { sni } => {
-                if let Some(b) = bridge {
-                    b.call_string_arg("startVpn", &sni);
+                poll_now = true;
+                match bridge {
+                    Some(b) => b.call_string_arg("startVpn", &sni),
+                    None => eprintln!("zed-rust: StartVpn dropped: Java bridge unavailable"),
                 }
             }
             Action::StopVpn => {
-                if let Some(b) = bridge {
-                    b.call_void("stopVpn", "(Landroid/app/Activity;)V", true);
+                poll_now = true;
+                match bridge {
+                    Some(b) => b.call_void("stopVpn", "(Landroid/app/Activity;)V", true),
+                    None => eprintln!("zed-rust: StopVpn dropped: Java bridge unavailable"),
                 }
             }
             Action::InstallCa => {
-                if let Some(b) = bridge {
-                    b.call_void("installCa", "(Landroid/app/Activity;)V", true);
+                poll_now = true;
+                match bridge {
+                    Some(b) => b.call_void("installCa", "(Landroid/app/Activity;)V", true),
+                    None => eprintln!("zed-rust: InstallCa dropped: Java bridge unavailable"),
                 }
             }
             Action::CopyText(text) => {
@@ -987,6 +1275,7 @@ fn drain_actions(
             }
         }
     }
+    poll_now
 }
 
 /// Keys that produce/edit text, mirroring the `key_char` dispatch
